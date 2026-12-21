@@ -30,7 +30,7 @@ type Candidate struct {
 // Identify returns the ranked guesses for one hash string. Surrounding
 // whitespace is ignored. An empty slice means nothing in the table matched.
 //
-// Ranking: structural matches come first (their order in the table does not
+// Ranking: a well-known value (see Known) puts its algorithm first; otherwise structural matches come first (their order in the table does not
 // matter because their patterns do not overlap), then shape matches by
 // descending Prior. Ties keep table order, so results are deterministic.
 func Identify(input string) []Candidate {
@@ -50,6 +50,17 @@ func Identify(input string) []Candidate {
 		}
 		return hits[i].Prior > hits[j].Prior
 	})
+	// A well-known value moves its own algorithm to the front; the rest keep
+	// their relative order below it.
+	if k, ok := lookupKnown(s); ok {
+		for i, a := range hits {
+			if a.Name == k.Algo {
+				copy(hits[1:i+1], hits[:i])
+				hits[0] = a
+				break
+			}
+		}
+	}
 	out := make([]Candidate, 0, len(hits))
 	for i, a := range hits {
 		conf := Low

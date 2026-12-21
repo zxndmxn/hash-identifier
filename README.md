@@ -78,7 +78,9 @@ whitespace.
 $ hash-identifier 31d6cfe0d16ae931b73c59d7e0c089c0
 31d6cfe0d16ae931b73c59d7e0c089c0
   known: NTLM hash of an empty password (also MD4 of empty input)
-  1. MD5  ...
+  1. NTLM                         hashcat -m 1000  john --format=NT            medium
+  2. MD5                          hashcat -m 0     john --format=Raw-MD5       low
+  ...
 ```
 
 | Value | Meaning | Source |
@@ -89,8 +91,9 @@ $ hash-identifier 31d6cfe0d16ae931b73c59d7e0c089c0
 | `d41d8cd98f00b204e9800998ecf8427e` | MD5 of empty input | RFC 1321 appendix A.5 |
 | SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 of empty input | | recomputed from Go's standard library in a test |
 
-The ranking below the `known:` line is still the generic shape ranking, so for
-an empty LM hash it will list MD5 first. Trust the `known:` line.
+A known value also ranks its own algorithm first (empty LM puts LM first,
+empty NTLM puts NTLM first, empty MD5 puts MD5 first). The other guesses keep
+their usual order below it.
 
 JSON fields: `rank`, `name`, `hashcat_mode`, `john_format` (left out when john
 has no raw format), `confidence`, `note` (left out when empty). An input that

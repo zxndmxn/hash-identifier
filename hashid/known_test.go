@@ -92,3 +92,51 @@ func TestKnownLMHalfIsDESOfKGS(t *testing.T) {
 		t.Error("empty LM half not known")
 	}
 }
+
+// A known value ranks its own algorithm first and leaves the rest in their
+// usual order below it.
+func TestKnownValueRanksItsAlgorithmFirst(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		want  []string
+	}{
+		{"empty LM", "aad3b435b51404eeaad3b435b51404ee", []string{"LM (full, two halves)", "MD5", "NTLM", "MD4"}},
+		{"empty NTLM", "31d6cfe0d16ae931b73c59d7e0c089c0", []string{"NTLM", "MD5", "MD4", "LM (full, two halves)"}},
+		{"empty MD5 stays first", "d41d8cd98f00b204e9800998ecf8427e", []string{"MD5", "NTLM", "MD4", "LM (full, two halves)"}},
+		{"uppercase", "31D6CFE0D16AE931B73C59D7E0C089C0", []string{"NTLM", "MD5", "MD4", "LM (full, two halves)"}},
+		{"empty LM half", "aad3b435b51404ee", []string{"LM (one 8-byte half)", "MySQL323"}},
+		{"empty SHA-256", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", []string{"SHA-256", "SHA3-256", "Keccak-256"}},
+		{"empty SHA-1", "da39a3ee5e6b4b0d3255bfef95601890afd80709", []string{"SHA-1", "MySQL 4.1/5.x (no *)"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := Identify(c.input)
+			if len(got) != len(c.want) {
+				t.Fatalf("got %+v, want %v", got, c.want)
+			}
+			for i, w := range c.want {
+				if got[i].Name != w || got[i].Rank != i+1 {
+					t.Errorf("position %d = %q (rank %d), want %q", i+1, got[i].Name, got[i].Rank, w)
+				}
+			}
+			if got[0].Confidence != Medium {
+				t.Errorf("top confidence = %s, want medium", got[0].Confidence)
+			}
+			for _, g := range got[1:] {
+				if g.Confidence != Low {
+					t.Errorf("%s confidence = %s, want low", g.Name, g.Confidence)
+				}
+			}
+		})
+	}
+}
+
+func TestEveryKnownValueNamesATableAlgorithmThatMatchesIt(t *testing.T) {
+	for _, k := range knownValues {
+		got := Identify(k.Hash)
+		if len(got) == 0 || got[0].Name != k.Algo {
+			t.Errorf("%s: top guess = %+v, want %q", k.Hash, got, k.Algo)
+		}
+	}
+}
