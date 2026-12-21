@@ -63,7 +63,8 @@ var table = []Algorithm{
 	{Name: "Django PBKDF2-SHA256", Hashcat: 10000, John: "Django", Kind: Structural,
 		re: structRe(`^pbkdf2_sha256\$\d+\$[^$:]+\$[A-Za-z0-9+/]{43}=$`)},
 	{Name: "MySQL 4.1/5.x", Hashcat: 300, John: "mysql-sha1", Kind: Structural,
-		re: structRe(`^\*[0-9A-Fa-f]{40}$`)},
+		Note: "for hashcat drop the leading *",
+		re:   structRe(`^\*[0-9A-Fa-f]{40}$`)},
 
 	// Shape: only length and charset. Prior orders rows of the same length.
 	{Name: "MySQL323", Hashcat: 200, John: "mysql", Kind: Shape, Prior: 60, re: hexRe("16")},
@@ -74,6 +75,8 @@ var table = []Algorithm{
 	{Name: "LM (full, two halves)", Hashcat: 3000, John: "LM", Kind: Shape, Prior: 30,
 		Note: "hashcat wants the two 16-hex halves as separate lines", re: hexRe("32")},
 	{Name: "SHA-1", Hashcat: 100, John: "Raw-SHA1", Kind: Shape, Prior: 100, re: hexRe("40")},
+	{Name: "MySQL 4.1/5.x (no *)", Hashcat: 300, John: "mysql-sha1", Kind: Shape, Prior: 20,
+		Note: "john wants the leading *", re: hexRe("40")},
 	{Name: "SHA-224", Hashcat: 1300, John: "Raw-SHA224", Kind: Shape, Prior: 100, re: hexRe("56")},
 	{Name: "SHA-256", Hashcat: 1400, John: "Raw-SHA256", Kind: Shape, Prior: 100, re: hexRe("64")},
 	{Name: "SHA3-256", Hashcat: 17400, John: "", Kind: Shape, Prior: 40, re: hexRe("64")},
