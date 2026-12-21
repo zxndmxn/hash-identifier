@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -40,6 +41,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("hash-identifier", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	file := fs.String("f", "", "read hashes from `file` (use - for stdin)")
+	asJSON := fs.Bool("json", false, "print results as JSON (one array of objects)")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, usage)
@@ -66,16 +68,27 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	results := make([]result, 0, len(inputs))
 	unknown := 0
-	for i, in := range inputs {
+	for _, in := range inputs {
 		cands := hashid.Identify(in)
 		if len(cands) == 0 {
 			unknown++
 		}
-		if i > 0 {
-			fmt.Fprintln(stdout)
+		results = append(results, result{in, cands})
+	}
+	if *asJSON {
+		if err := writeJSON(stdout, results); err != nil {
+			fmt.Fprintln(stderr, "hash-identifier:", err)
+			return 2
 		}
-		writeText(stdout, result{in, cands})
+	} else {
+		for i, r := range results {
+			if i > 0 {
+				fmt.Fprintln(stdout)
+			}
+			writeText(stdout, r)
+		}
 	}
 	if unknown > 0 {
 		return 1
@@ -132,4 +145,21 @@ func writeText(w io.Writer, r result) {
 		}
 		fmt.Fprintln(w, line)
 	}
+}
+
+// jsonResult is the stable JSON shape: candidates is always an array, empty
+// when nothing matched.
+type jsonResult struct {
+	Input      string             `json:"input"`
+	Candidates []hashid.Candidate `json:"candidates"`
+}
+
+func writeJSON(w io.Writer, rs []result) error {
+	out := make([]jsonResult, len(rs))
+	for i, r := range rs {
+		out[i] = jsonResult{Input: r.input, Candidates: r.candidates}
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(out)
 }
