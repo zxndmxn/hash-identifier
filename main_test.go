@@ -118,3 +118,30 @@ func TestTextOutputShowsDashWhenJohnHasNoFormat(t *testing.T) {
 		t.Errorf("SHA3-256 line should show john -:\n%s", out)
 	}
 }
+
+func TestKnownValueShownAboveRanking(t *testing.T) {
+	const emptyNT = "31d6cfe0d16ae931b73c59d7e0c089c0"
+	_, out, _ := runCLI(t, "", emptyNT)
+	k := strings.Index(out, "  known: NTLM hash of an empty password")
+	r := strings.Index(out, "  1. ")
+	if k < 0 || r < 0 || k > r {
+		t.Errorf("known line must come before the ranking:\n%s", out)
+	}
+	_, plain, _ := runCLI(t, "", md5Hash)
+	if strings.Contains(plain, "known:") {
+		t.Errorf("ordinary hash must not print a known line:\n%s", plain)
+	}
+	_, js, _ := runCLI(t, "", "--json", emptyNT, md5Hash)
+	var got []struct {
+		Known string `json:"known"`
+	}
+	if err := json.Unmarshal([]byte(js), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Known != "NTLM hash of an empty password (also MD4 of empty input)" || got[1].Known != "" {
+		t.Errorf("json known fields wrong: %+v", got)
+	}
+	if strings.Count(js, `"known"`) != 1 {
+		t.Errorf("known must be omitted when empty:\n%s", js)
+	}
+}

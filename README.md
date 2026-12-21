@@ -2,7 +2,7 @@
 
 Paste a hash, get the likely algorithms ranked.
 
-**Language:** Go · **Interface:** CLI only · **Status:** v0.1
+**Language:** Go · **Interface:** CLI only · **Status:** v0.2
 
 It looks at length, character set and prefix, then prints each guess with the
 hashcat mode number and john format name. It makes no network calls and sends
@@ -67,6 +67,31 @@ $ hash-identifier --json '$2a$05$MBCzKhG1KhezLh.0LRa0Kuw12nLJtpHy6DIaU.JAnqJUDYs
 ]
 ```
 
+### Well-known values
+
+Some hashes are public knowledge. When the whole input matches one, a
+`known:` line is printed above the ranking (JSON: a top-level `known` string,
+left out otherwise). Matching is exact and ignores case and surrounding
+whitespace.
+
+```
+$ hash-identifier 31d6cfe0d16ae931b73c59d7e0c089c0
+31d6cfe0d16ae931b73c59d7e0c089c0
+  known: NTLM hash of an empty password (also MD4 of empty input)
+  1. MD5  ...
+```
+
+| Value | Meaning | Source |
+|-------|---------|--------|
+| `aad3b435b51404eeaad3b435b51404ee` | LM, empty password | DES of `KGS!@#$%` with a zero key, recomputed in a test |
+| `aad3b435b51404ee` | LM half, empty string | same derivation |
+| `31d6cfe0d16ae931b73c59d7e0c089c0` | NTLM, empty password | RFC 1320 appendix A.5 (MD4 of empty input); cracked as empty with hashcat 6.2.6 `-m 1000` |
+| `d41d8cd98f00b204e9800998ecf8427e` | MD5 of empty input | RFC 1321 appendix A.5 |
+| SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 of empty input | | recomputed from Go's standard library in a test |
+
+The ranking below the `known:` line is still the generic shape ranking, so for
+an empty LM hash it will list MD5 first. Trust the `known:` line.
+
 JSON fields: `rank`, `name`, `hashcat_mode`, `john_format` (left out when john
 has no raw format), `confidence`, `note` (left out when empty). An input that
 matches nothing has `"candidates": []`.
@@ -84,7 +109,7 @@ order is a judgment call, not a measurement. A plain hex string cannot be
 identified for certain from the string alone; treat `medium` as a starting
 point and try the next modes if cracking finds nothing.
 
-## Supported in v0.1
+## Supported
 
 | Algorithm | Evidence | hashcat -m | john --format |
 |-----------|----------|-----------:|---------------|

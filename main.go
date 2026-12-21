@@ -34,6 +34,7 @@ func main() {
 // result pairs an input line with its ranked guesses.
 type result struct {
 	input      string
+	known      string
 	candidates []hashid.Candidate
 }
 
@@ -75,7 +76,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if len(cands) == 0 {
 			unknown++
 		}
-		results = append(results, result{in, cands})
+		known, _ := hashid.Known(in)
+		results = append(results, result{in, known, cands})
 	}
 	if *asJSON {
 		if err := writeJSON(stdout, results); err != nil {
@@ -130,6 +132,9 @@ func readLines(r io.Reader) ([]string, error) {
 
 func writeText(w io.Writer, r result) {
 	fmt.Fprintln(w, r.input)
+	if r.known != "" {
+		fmt.Fprintln(w, "  known: "+r.known)
+	}
 	if len(r.candidates) == 0 {
 		fmt.Fprintln(w, "  no match")
 		return
@@ -151,13 +156,14 @@ func writeText(w io.Writer, r result) {
 // when nothing matched.
 type jsonResult struct {
 	Input      string             `json:"input"`
+	Known      string             `json:"known,omitempty"`
 	Candidates []hashid.Candidate `json:"candidates"`
 }
 
 func writeJSON(w io.Writer, rs []result) error {
 	out := make([]jsonResult, len(rs))
 	for i, r := range rs {
-		out[i] = jsonResult{Input: r.input, Candidates: r.candidates}
+		out[i] = jsonResult{Input: r.input, Known: r.known, Candidates: r.candidates}
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
