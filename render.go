@@ -94,7 +94,11 @@ func johnArg(name string) string {
 
 func writeText(w io.Writer, r result, s style) {
 	in := strings.TrimSpace(r.input)
-	fmt.Fprintln(w, s.paint(ansiDim, fmt.Sprintf("%s  %d chars  %s", shorten(in), len([]rune(in)), charset(in))))
+	head := fmt.Sprintf("%s  %d chars  %s", shorten(in), len([]rune(in)), charset(in))
+	if r.where != "" {
+		head = r.where + "  " + head
+	}
+	fmt.Fprintln(w, s.paint(ansiDim, head))
 	if label, ok := hashid.ShortLabel(in); ok {
 		fmt.Fprintln(w, s.paint(ansiBold, "KNOWN  "+label))
 	}

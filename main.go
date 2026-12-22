@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strings"
 
 	"github.com/zxndmxn/hash-identifier/hashid"
@@ -20,6 +21,7 @@ Usage:
   hash-identifier [flags] [hash ...]
   hash-identifier [flags] -f hashes.txt
   cat hashes.txt | hash-identifier [flags]
+  hash-identifier --summary -f hashes.txt
 
 With no hash arguments and no -f, hashes are read from stdin, one per line.
 Blank lines are skipped. Flags must come before the hashes.
@@ -31,11 +33,31 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
+// input is one hash and where it came from: its line number in a file or
+// stdin, or its position among the arguments.
+type input struct {
+	text string
+	n    int
+}
+
 // result pairs an input line with its ranked guesses.
 type result struct {
 	input      string
 	known      string
 	candidates []hashid.Candidate
+	n          int    // line or argument number
+	where      string // "line 3"; empty when there is only one hash
+}
+
+// buildVersion falls back to the module version, so "go install ...@v1.2.3"
+// reports it without -ldflags.
+func buildVersion() string {
+	if version == "0.0.0-dev" {
+		if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+			return bi.Main.Version
+		}
+	}
+	return version
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -45,6 +67,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	asJSON := fs.Bool("json", false, "print results as JSON (one array of objects)")
 	explain := fs.Bool("explain", false, "add notes, caveats and why the best guess was picked")
 	noColor := fs.Bool("no-color", false, "never colour the output (NO_COLOR also works)")
+	summary := fs.Bool("summary", false, "count best guesses and list unrecognised lines (file or stdin only)")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, usage)
@@ -57,8 +80,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *showVersion {
-		fmt.Fprintln(stdout, "hash-identifier", version)
+		fmt.Fprintln(stdout, "hash-identifier", buildVersion())
 		return 0
+	}
+
+	if *summary && (*asJSON || fs.NArg() > 0) {
+		fmt.Fprintln(stderr, "hash-identifier: --summary reads a file or stdin and cannot be combined with --json")
+		return 2
 	}
 
 	inputs, err := collect(fs.Args(), *file, stdin)
@@ -73,21 +101,30 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	results := make([]result, 0, len(inputs))
 	unknown := 0
+	unit := "line"
+	if fs.NArg() > 0 {
+		unit = "arg"
+	}
 	for _, in := range inputs {
-		cands := hashid.Identify(in)
+		cands := hashid.Identify(in.text)
 		if len(cands) == 0 {
 			unknown++
 		}
-		known, _ := hashid.Known(in)
-		results = append(results, result{in, known, cands})
+		known, _ := hashid.Known(in.text)
+		r := result{input: in.text, known: known, candidates: cands, n: in.n}
+		if len(inputs) > 1 {
+			r.where = fmt.Sprintf("%s %d", unit, in.n)
+		}
+		results = append(results, r)
 	}
 	if *asJSON {
 		if err := writeJSON(stdout, results); err != nil {
 			fmt.Fprintln(stderr, "hash-identifier:", err)
 			return 2
 		}
+	} else if st := (style{color: useColor(stdout, *noColor), explain: *explain}); *summary {
+		writeSummary(stdout, results, st)
 	} else {
-		st := style{color: useColor(stdout, *noColor), explain: *explain}
 		for i, r := range results {
 			if i > 0 {
 				fmt.Fprintln(stdout)
@@ -102,12 +139,16 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 // collect gathers hashes from arguments, a file, or stdin, in that priority.
-func collect(args []string, file string, stdin io.Reader) ([]string, error) {
+func collect(args []string, file string, stdin io.Reader) ([]input, error) {
 	if len(args) > 0 && file != "" {
 		return nil, fmt.Errorf("give hashes as arguments or with -f, not both")
 	}
 	if len(args) > 0 {
-		return args, nil
+		out := make([]input, len(args))
+		for i, a := range args {
+			out[i] = input{a, i + 1}
+		}
+		return out, nil
 	}
 	var r io.Reader = stdin
 	if file != "" && file != "-" {
@@ -121,13 +162,13 @@ func collect(args []string, file string, stdin io.Reader) ([]string, error) {
 	return readLines(r)
 }
 
-func readLines(r io.Reader) ([]string, error) {
-	var out []string
+func readLines(r io.Reader) ([]input, error) {
+	var out []input
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	for sc.Scan() {
+	for n := 1; sc.Scan(); n++ {
 		if line := strings.TrimSpace(sc.Text()); line != "" {
-			out = append(out, line)
+			out = append(out, input{line, n})
 		}
 	}
 	return out, sc.Err()

@@ -1,20 +1,42 @@
 # hash-identifier
 
-Paste a hash, get the likely algorithms ranked.
+A command-line tool that takes a hash and ranks the algorithms that could have
+made it, with the hashcat mode and john format for each.
 
-**Language:** Go · **Interface:** CLI only · **Status:** v0.2.2
+```
+$ hash-identifier 31d6cfe0d16ae931b73c59d7e0c089c0
+31d6cfe0…89c0  32 chars  hex
+KNOWN  empty-password NTLM
+▶ NTLM                    hashcat -m 1000   john --format=NT        known
+  MD5                     hashcat -m 0      john --format=Raw-MD5
+  MD4                     hashcat -m 900    john --format=Raw-MD4
+  LM (full, two halves)   hashcat -m 3000   john --format=LM
+```
 
-It looks at length, character set and prefix, then prints each guess with the
-hashcat mode number and john format name. It makes no network calls and sends
-no telemetry. Use only on systems you own or are authorized to test.
+It works from length, character set and prefix, makes no network calls and
+sends no telemetry. Use it only on systems you own or are authorized to test.
 
 ## Install
 
-Download the `linux-amd64` binary from the latest release, or build from a
-checkout (needs Go 1.24 or newer):
+Linux amd64, from the latest release:
 
 ```
-go build -trimpath -ldflags "-s -w -X main.version=v0.2.2" -o hash-identifier .
+base=https://github.com/zxndmxn/hash-identifier/releases/download/v0.3.0
+curl -LO $base/hash-identifier-v0.3.0-linux-amd64
+curl -LO $base/hash-identifier.bash
+curl -LO $base/SHA256SUMS
+sha256sum -c SHA256SUMS
+install -Dm755 hash-identifier-v0.3.0-linux-amd64 ~/.local/bin/hash-identifier
+install -Dm644 hash-identifier.bash ~/.local/share/bash-completion/completions/hash-identifier
+```
+
+Make sure `~/.local/bin` is on your `PATH`. The completion file needs the
+`bash-completion` package and loads in new shells.
+
+With Go 1.24 or newer:
+
+```
+go install github.com/zxndmxn/hash-identifier@v0.3.0
 ```
 
 ## Usage
@@ -23,12 +45,14 @@ go build -trimpath -ldflags "-s -w -X main.version=v0.2.2" -o hash-identifier .
 hash-identifier [flags] [hash ...]
 hash-identifier [flags] -f hashes.txt
 cat hashes.txt | hash-identifier [flags]
+hash-identifier --summary -f hashes.txt
 ```
 
 | Flag | Meaning |
 |------|---------|
 | `-f file` | Read hashes from a file, one per line. `-f -` reads stdin. |
 | `--json` | Print one JSON array instead of text. |
+| `--summary` | Count best guesses and list unrecognised lines. File or stdin only, not with `--json`. |
 | `--explain` | Add notes, caveats and why the best guess was picked. |
 | `--no-color` | Never colour the output. |
 | `--version` | Print the version. |
@@ -82,6 +106,28 @@ $ hash-identifier --json '$2a$05$MBCzKhG1KhezLh.0LRa0Kuw12nLJtpHy6DIaU.JAnqJUDYs
   }
 ]
 ```
+
+### Several hashes
+
+With more than one hash, each block's first line starts with its line number
+(`arg N` for command-line arguments). `--summary` counts instead:
+
+```
+$ cat hashes.txt
+5f4dcc3b5aa765d61d8327deb882cf99
+8846f7eaee8fb117ad06bdd830b7586c
+not-a-hash
+$2a$05$MBCzKhG1KhezLh.0LRa0Kuw12nLJtpHy6DIaU.JAnqJUDYspHC.Ou
+$ hash-identifier --summary -f hashes.txt
+4 lines, 1 unrecognised
+     2  MD5      hashcat -m 0
+     1  bcrypt   hashcat -m 3200
+UNRECOGNISED
+  line 3  not-a-hash
+```
+
+The counts are by best guess, so a 32-hex line counts as MD5 even though it
+could be NTLM.
 
 ### Well-known values
 

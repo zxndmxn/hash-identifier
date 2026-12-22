@@ -15,7 +15,7 @@ const emptyNT = "31d6cfe0d16ae931b73c59d7e0c089c0"
 func render(input string, s style) string {
 	var b bytes.Buffer
 	known, _ := hashid.Known(input)
-	writeText(&b, result{input, known, hashid.Identify(input)}, s)
+	writeText(&b, result{input: input, known: known, candidates: hashid.Identify(input)}, s)
 	return b.String()
 }
 
