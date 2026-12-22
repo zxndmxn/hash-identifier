@@ -179,7 +179,7 @@ func TestJohnFormatNames(t *testing.T) {
 	want := map[string]string{
 		"MD5": "Raw-MD5", "NTLM": "NT", "SHA-1": "Raw-SHA1", "SHA-256": "Raw-SHA256",
 		"SHA-512": "Raw-SHA512", "bcrypt": "bcrypt", "sha512crypt": "sha512crypt",
-		"argon2": "argon2", "SHA3-256": "",
+		"argon2": "Argon2", "SHA3-256": "",
 	}
 	for _, a := range table {
 		if w, ok := want[a.Name]; ok && a.John != w {

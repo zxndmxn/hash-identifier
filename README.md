@@ -186,7 +186,7 @@ point and try the next modes if cracking finds nothing.
 | Algorithm | Evidence | hashcat -m | john --format |
 |-----------|----------|-----------:|---------------|
 | bcrypt | `$2a$` `$2b$` `$2x$` `$2y$` | 3200 | bcrypt |
-| argon2 (d, i, id) | `$argon2id$` etc. | 34000 | argon2 |
+| argon2 (d, i, id) | `$argon2id$` etc. | 34000 | Argon2 |
 | sha512crypt | `$6$` | 1800 | sha512crypt |
 | sha256crypt | `$5$` | 7400 | sha256crypt |
 | md5crypt | `$1$` | 500 | md5crypt |

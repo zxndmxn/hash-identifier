@@ -47,7 +47,7 @@ var table = []Algorithm{
 	// Structural: a prefix or layout identifies these.
 	{Name: "bcrypt", Hashcat: 3200, John: "bcrypt", Kind: Structural,
 		re: structRe(`^\$2[abxy]\$\d{2}\$[./A-Za-z0-9]{53}$`)},
-	{Name: "argon2", Hashcat: 34000, John: "argon2", Kind: Structural,
+	{Name: "argon2", Hashcat: 34000, John: "Argon2", Kind: Structural,
 		Note: "hashcat 7.x or newer only",
 		re:   structRe(`^\$argon2(id|i|d)\$(v=\d+\$)?m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$`)},
 	{Name: "sha512crypt", Hashcat: 1800, John: "sha512crypt", Kind: Structural,
