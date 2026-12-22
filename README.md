@@ -21,22 +21,34 @@ sends no telemetry. Use it only on systems you own or are authorized to test.
 Linux amd64, from the latest release:
 
 ```
-base=https://github.com/zxndmxn/hash-identifier/releases/download/v0.3.0
-curl -LO $base/hash-identifier-v0.3.0-linux-amd64
+base=https://github.com/zxndmxn/hash-identifier/releases/download/v0.3.1
+curl -LO $base/hash-identifier-v0.3.1-linux-amd64
 curl -LO $base/hash-identifier.bash
 curl -LO $base/SHA256SUMS
 sha256sum -c SHA256SUMS
-install -Dm755 hash-identifier-v0.3.0-linux-amd64 ~/.local/bin/hash-identifier
+install -Dm755 hash-identifier-v0.3.1-linux-amd64 ~/.local/bin/hash-identifier
 install -Dm644 hash-identifier.bash ~/.local/share/bash-completion/completions/hash-identifier
 ```
 
 Make sure `~/.local/bin` is on your `PATH`. The completion file needs the
 `bash-completion` package and loads in new shells.
 
-With Go 1.24 or newer:
+With Go 1.26.12 or newer (Go 1.21 and later download it on demand unless
+`GOTOOLCHAIN=local` is set):
 
 ```
-go install github.com/zxndmxn/hash-identifier@v0.3.0
+go install github.com/zxndmxn/hash-identifier@v0.3.1
+```
+
+To rebuild the release binary and compare it byte for byte, build the tag from
+a clean clone:
+
+```
+git clone --branch v0.3.1 https://github.com/zxndmxn/hash-identifier
+cd hash-identifier
+GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -trimpath -ldflags "-s -w -X main.version=v0.3.1" -o hash-identifier-v0.3.1-linux-amd64 .
+sha256sum hash-identifier-v0.3.1-linux-amd64
 ```
 
 ## Usage
@@ -64,8 +76,14 @@ With no hash arguments and no `-f`, hashes come from stdin. Blank lines are
 skipped and surrounding whitespace is trimmed. Flags go before the hashes.
 Hashes as arguments and `-f` cannot be combined.
 
+Files and stdin are read one line at a time, so memory stays flat however long
+the input is. A UTF-8 byte order mark at the start is ignored. A line longer
+than 1 MiB is skipped: its line number goes to stderr, the rest of the input is
+still processed, and the exit status is `2`. `--summary` lists the first 20
+unrecognised lines and always gives the total.
+
 Exit codes: `0` every input matched, `1` at least one input matched nothing,
-`2` usage or I/O error.
+`2` usage error, I/O error or a skipped line.
 
 ### Examples
 
@@ -216,9 +234,11 @@ hashcat. The tool prints a note for both.
 ## Where the mode numbers come from
 
 - **hashcat modes**: `hashcat --help` and `hashcat -m N --example-hashes` on
-  hashcat 6.2.6, the same list as the hashcat wiki example hashes page. Every
-  sample hash in `testdata/samples.tsv` was cracked with its claimed mode by
-  `scripts/verify-hashcat.sh`.
+  hashcat 6.2.6, the same list as the hashcat wiki example hashes page.
+  `scripts/verify-hashcat.sh` cracks the sample hashes in `testdata/samples.tsv`
+  with their claimed modes. Two samples are not cracked, and the script skips
+  both: argon2 (mode 34000 is newer than 6.2.6) and the full 32-hex LM hash (it
+  is the empty-password hash, and hashcat takes LM as 16-hex halves).
 - **argon2, mode 34000**: not in 6.2.6. Taken from `src/modules/module_34000.c`
   on hashcat master (`KERN_TYPE = 34000`, `HASH_NAME = "Argon2"`). Not run locally.
 - **john format names**: `FORMAT_LABEL` in the john-jumbo `src/*_fmt_plug.c`
