@@ -43,6 +43,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	file := fs.String("f", "", "read hashes from `file` (use - for stdin)")
 	asJSON := fs.Bool("json", false, "print results as JSON (one array of objects)")
+	explain := fs.Bool("explain", false, "add notes, caveats and why the best guess was picked")
+	noColor := fs.Bool("no-color", false, "never colour the output (NO_COLOR also works)")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, usage)
@@ -85,11 +87,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 2
 		}
 	} else {
+		st := style{color: useColor(stdout, *noColor), explain: *explain}
 		for i, r := range results {
 			if i > 0 {
 				fmt.Fprintln(stdout)
 			}
-			writeText(stdout, r)
+			writeText(stdout, r, st)
 		}
 	}
 	if unknown > 0 {
@@ -128,28 +131,6 @@ func readLines(r io.Reader) ([]string, error) {
 		}
 	}
 	return out, sc.Err()
-}
-
-func writeText(w io.Writer, r result) {
-	fmt.Fprintln(w, r.input)
-	if r.known != "" {
-		fmt.Fprintln(w, "  known: "+r.known)
-	}
-	if len(r.candidates) == 0 {
-		fmt.Fprintln(w, "  no match")
-		return
-	}
-	for _, c := range r.candidates {
-		john := "-"
-		if c.John != "" {
-			john = "--format=" + c.John
-		}
-		line := fmt.Sprintf("  %d. %-28s hashcat -m %-5d john %-22s %s", c.Rank, c.Name, c.Hashcat, john, c.Confidence)
-		if c.Note != "" {
-			line += "  (" + c.Note + ")"
-		}
-		fmt.Fprintln(w, line)
-	}
 }
 
 // jsonResult is the stable JSON shape: candidates is always an array, empty

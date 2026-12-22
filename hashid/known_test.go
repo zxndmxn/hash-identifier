@@ -43,7 +43,7 @@ func TestKnownTableIsSane(t *testing.T) {
 			t.Errorf("%s: must be lowercase and unique", k.Hash)
 		}
 		seen[k.Hash] = true
-		if k.Label == "" || k.Source == "" {
+		if k.Label == "" || k.Short == "" || k.Source == "" {
 			t.Errorf("%s: label and source are required", k.Hash)
 		}
 		if len(Identify(k.Hash)) == 0 {

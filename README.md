@@ -2,7 +2,7 @@
 
 Paste a hash, get the likely algorithms ranked.
 
-**Language:** Go · **Interface:** CLI only · **Status:** v0.2
+**Language:** Go · **Interface:** CLI only · **Status:** v0.2.2
 
 It looks at length, character set and prefix, then prints each guess with the
 hashcat mode number and john format name. It makes no network calls and sends
@@ -14,7 +14,7 @@ Download the `linux-amd64` binary from the latest release, or build from a
 checkout (needs Go 1.24 or newer):
 
 ```
-go build -trimpath -ldflags "-s -w -X main.version=v0.1.0" -o hash-identifier .
+go build -trimpath -ldflags "-s -w -X main.version=v0.2.2" -o hash-identifier .
 ```
 
 ## Usage
@@ -29,7 +29,12 @@ cat hashes.txt | hash-identifier [flags]
 |------|---------|
 | `-f file` | Read hashes from a file, one per line. `-f -` reads stdin. |
 | `--json` | Print one JSON array instead of text. |
+| `--explain` | Add notes, caveats and why the best guess was picked. |
+| `--no-color` | Never colour the output. |
 | `--version` | Print the version. |
+
+Text output is coloured only on a terminal. Setting `NO_COLOR` or passing
+`--no-color` turns colour off; piped output never has escape codes.
 
 With no hash arguments and no `-f`, hashes come from stdin. Blank lines are
 skipped and surrounding whitespace is trimmed. Flags go before the hashes.
@@ -42,12 +47,23 @@ Exit codes: `0` every input matched, `1` at least one input matched nothing,
 
 ```
 $ hash-identifier 5f4dcc3b5aa765d61d8327deb882cf99
-5f4dcc3b5aa765d61d8327deb882cf99
-  1. MD5                          hashcat -m 0     john --format=Raw-MD5       medium
-  2. NTLM                         hashcat -m 1000  john --format=NT            low
-  3. MD4                          hashcat -m 900   john --format=Raw-MD4       low
-  4. LM (full, two halves)        hashcat -m 3000  john --format=LM            low  (hashcat wants the two 16-hex halves as separate lines)
+5f4dcc3b…cf99  32 chars  hex
+▶ MD5                     hashcat -m 0      john --format=Raw-MD5   possible
+  NTLM                    hashcat -m 1000   john --format=NT
+  MD4                     hashcat -m 900    john --format=Raw-MD4
+  LM (full, two halves)   hashcat -m 3000   john --format=LM
 ```
+
+The first line is the shortened input, its length and charset. `▶` marks the
+best guess, and its last word says how strong it is:
+
+| Word | Meaning |
+|------|---------|
+| known | the input is a published value |
+| likely | a prefix or layout specific to one algorithm matched |
+| possible | only length and charset matched |
+
+The other candidates are listed below it.
 
 ```
 $ hash-identifier --json '$2a$05$MBCzKhG1KhezLh.0LRa0Kuw12nLJtpHy6DIaU.JAnqJUDYspHC.Ou'
@@ -70,17 +86,21 @@ $ hash-identifier --json '$2a$05$MBCzKhG1KhezLh.0LRa0Kuw12nLJtpHy6DIaU.JAnqJUDYs
 ### Well-known values
 
 Some hashes are public knowledge. When the whole input matches one, a
-`known:` line is printed above the ranking (JSON: a top-level `known` string,
+`KNOWN` line is printed above the guesses (JSON: a top-level `known` string,
 left out otherwise). Matching is exact and ignores case and surrounding
 whitespace.
 
 ```
-$ hash-identifier 31d6cfe0d16ae931b73c59d7e0c089c0
-31d6cfe0d16ae931b73c59d7e0c089c0
+$ hash-identifier --explain 31d6cfe0d16ae931b73c59d7e0c089c0
+31d6cfe0…89c0  32 chars  hex
+KNOWN  empty-password NTLM
+▶ NTLM                    hashcat -m 1000   john --format=NT        known
+  MD5                     hashcat -m 0      john --format=Raw-MD5
+  MD4                     hashcat -m 900    john --format=Raw-MD4
+  LM (full, two halves)   hashcat -m 3000   john --format=LM
   known: NTLM hash of an empty password (also MD4 of empty input)
-  1. NTLM                         hashcat -m 1000  john --format=NT            medium
-  2. MD5                          hashcat -m 0     john --format=Raw-MD5       low
-  ...
+  note: LM (full, two halves): hashcat wants the two 16-hex halves as separate lines
+  why known: the whole input is a published value
 ```
 
 | Value | Meaning | Source |
@@ -101,6 +121,9 @@ matches nothing has `"candidates": []`.
 
 ## How guesses are ranked
 
+The levels below are the JSON `confidence` values. Text output shows the
+words `known`, `likely` and `possible` instead.
+
 1. **high**: a prefix or layout belonging to one algorithm matched (`$2b$`,
    `$6$`, `$argon2id$` ...). These patterns do not overlap, so there is one guess.
 2. **medium**: the top guess among algorithms that share a length and charset.
@@ -109,7 +132,7 @@ matches nothing has `"candidates": []`.
 Among same-length hex hashes the order is fixed by how common the algorithm
 is (MD5 before NTLM before MD4, SHA-256 before SHA3-256 and Keccak-256). That
 order is a judgment call, not a measurement. A plain hex string cannot be
-identified for certain from the string alone; treat `medium` as a starting
+identified for certain from the string alone; treat `possible` as a starting
 point and try the next modes if cracking finds nothing.
 
 ## Supported

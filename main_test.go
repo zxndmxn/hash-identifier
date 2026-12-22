@@ -32,7 +32,7 @@ func TestRunInputModes(t *testing.T) {
 		args  []string
 		want  []string
 	}{
-		{"argument", "", []string{md5Hash}, []string{md5Hash, "hashcat -m 0", "Raw-MD5"}},
+		{"argument", "", []string{md5Hash}, []string{"5f4dcc3b…cf99", "hashcat -m 0", "Raw-MD5"}},
 		{"stdin", md5Hash + "\n", nil, []string{"hashcat -m 0"}},
 		{"stdin dash", md5Hash + "\n", []string{"-f", "-"}, []string{"hashcat -m 0"}},
 		{"file", "", []string{"-f", file}, []string{"hashcat -m 0", "hashcat -m 3200"}},
@@ -112,23 +112,16 @@ func TestRunJSON(t *testing.T) {
 	}
 }
 
-func TestTextOutputShowsDashWhenJohnHasNoFormat(t *testing.T) {
-	_, out, _ := runCLI(t, "", "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8")
-	if !strings.Contains(out, "SHA3-256") || !strings.Contains(out, "john -  ") {
-		t.Errorf("SHA3-256 line should show john -:\n%s", out)
-	}
-}
-
 func TestKnownValueShownAboveRanking(t *testing.T) {
 	const emptyNT = "31d6cfe0d16ae931b73c59d7e0c089c0"
 	_, out, _ := runCLI(t, "", emptyNT)
-	k := strings.Index(out, "  known: NTLM hash of an empty password")
-	r := strings.Index(out, "  1. ")
+	k := strings.Index(out, "KNOWN  empty-password NTLM")
+	r := strings.Index(out, "▶ NTLM")
 	if k < 0 || r < 0 || k > r {
 		t.Errorf("known line must come before the ranking:\n%s", out)
 	}
 	_, plain, _ := runCLI(t, "", md5Hash)
-	if strings.Contains(plain, "known:") {
+	if strings.Contains(plain, "KNOWN") {
 		t.Errorf("ordinary hash must not print a known line:\n%s", plain)
 	}
 	_, js, _ := runCLI(t, "", "--json", emptyNT, md5Hash)
