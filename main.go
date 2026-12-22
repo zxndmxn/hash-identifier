@@ -1,14 +1,11 @@
 package main
 
 import (
-	"bufio"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"runtime/debug"
-	"strings"
 
 	"github.com/zxndmxn/hash-identifier/hashid"
 )
@@ -89,109 +86,78 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	inputs, err := collect(fs.Args(), *file, stdin)
-	if err != nil {
-		fmt.Fprintln(stderr, "hash-identifier:", err)
-		return 2
-	}
-	if len(inputs) == 0 {
-		fmt.Fprintln(stderr, "hash-identifier: no input (give a hash, -f file, or pipe stdin)")
-		return 2
-	}
-
-	results := make([]result, 0, len(inputs))
-	unknown := 0
 	unit := "line"
 	if fs.NArg() > 0 {
 		unit = "arg"
+		if *file != "" {
+			fmt.Fprintln(stderr, "hash-identifier: give hashes as arguments or with -f, not both")
+			return 2
+		}
 	}
-	for _, in := range inputs {
+	var source io.Reader = stdin
+	if *file != "" && *file != "-" {
+		f, err := os.Open(*file)
+		if err != nil {
+			fmt.Fprintln(stderr, "hash-identifier:", err)
+			return 2
+		}
+		defer f.Close()
+		source = f
+	}
+
+	st := style{color: useColor(stdout, *noColor), explain: *explain}
+	var sum *summarySink
+	var out sink = &textSink{w: stdout, st: st, unit: unit}
+	switch {
+	case *asJSON:
+		out = &jsonSink{w: stdout}
+	case *summary:
+		sum = newSummarySink(stdout, st)
+		out = sum
+	}
+
+	total, unknown, skipped := 0, 0, 0
+	handle := func(in input) error {
 		cands := hashid.Identify(in.text)
 		if len(cands) == 0 {
 			unknown++
 		}
+		total++
 		known, _ := hashid.Known(in.text)
-		r := result{input: in.text, known: known, candidates: cands, n: in.n}
-		if len(inputs) > 1 {
-			r.where = fmt.Sprintf("%s %d", unit, in.n)
-		}
-		results = append(results, r)
+		return out.add(result{input: in.text, known: known, candidates: cands, n: in.n})
 	}
-	if *asJSON {
-		if err := writeJSON(stdout, results); err != nil {
-			fmt.Fprintln(stderr, "hash-identifier:", err)
-			return 2
-		}
-	} else if st := (style{color: useColor(stdout, *noColor), explain: *explain}); *summary {
-		writeSummary(stdout, results, st)
-	} else {
-		for i, r := range results {
-			if i > 0 {
-				fmt.Fprintln(stdout)
+
+	var err error
+	if fs.NArg() > 0 {
+		for i, a := range fs.Args() {
+			if err = handle(input{a, i + 1}); err != nil {
+				break
 			}
-			writeText(stdout, r, st)
 		}
+	} else {
+		err = eachLine(source, handle, func(n int) {
+			skipped++
+			fmt.Fprintf(stderr, "hash-identifier: line %d: longer than 1 MiB, skipped\n", n)
+		})
 	}
-	if unknown > 0 {
+	if err == nil && total == 0 && skipped == 0 {
+		fmt.Fprintln(stderr, "hash-identifier: no input (give a hash, -f file, or pipe stdin)")
+		return 2
+	}
+	if err == nil {
+		if sum != nil {
+			sum.skipped = skipped
+		}
+		err = out.close()
+	}
+	switch {
+	case err != nil:
+		fmt.Fprintln(stderr, "hash-identifier:", err)
+		return 2
+	case skipped > 0:
+		return 2
+	case unknown > 0:
 		return 1
 	}
 	return 0
-}
-
-// collect gathers hashes from arguments, a file, or stdin, in that priority.
-func collect(args []string, file string, stdin io.Reader) ([]input, error) {
-	if len(args) > 0 && file != "" {
-		return nil, fmt.Errorf("give hashes as arguments or with -f, not both")
-	}
-	if len(args) > 0 {
-		out := make([]input, len(args))
-		for i, a := range args {
-			out[i] = input{a, i + 1}
-		}
-		return out, nil
-	}
-	var r io.Reader = stdin
-	if file != "" && file != "-" {
-		f, err := os.Open(file)
-		if err != nil {
-			return nil, err
-		}
-		defer f.Close()
-		r = f
-	}
-	return readLines(r)
-}
-
-func readLines(r io.Reader) ([]input, error) {
-	var out []input
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	for n := 1; sc.Scan(); n++ {
-		text := sc.Text()
-		if n == 1 {
-			text = strings.TrimPrefix(text, "\ufeff") // UTF-8 byte order mark
-		}
-		if line := strings.TrimSpace(text); line != "" {
-			out = append(out, input{line, n})
-		}
-	}
-	return out, sc.Err()
-}
-
-// jsonResult is the stable JSON shape: candidates is always an array, empty
-// when nothing matched.
-type jsonResult struct {
-	Input      string             `json:"input"`
-	Known      string             `json:"known,omitempty"`
-	Candidates []hashid.Candidate `json:"candidates"`
-}
-
-func writeJSON(w io.Writer, rs []result) error {
-	out := make([]jsonResult, len(rs))
-	for i, r := range rs {
-		out[i] = jsonResult{Input: r.input, Known: r.known, Candidates: r.candidates}
-	}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(out)
 }
