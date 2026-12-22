@@ -1,5 +1,7 @@
 # hash-identifier
 
+By [zxndmxn](https://github.com/zxndmxn) · [kamas.dev](https://kamas.dev)
+
 A command-line tool that takes a hash and ranks the algorithms that could have
 made it, with the hashcat mode and john format for each.
 
