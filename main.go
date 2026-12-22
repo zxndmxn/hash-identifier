@@ -167,7 +167,11 @@ func readLines(r io.Reader) ([]input, error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
 	for n := 1; sc.Scan(); n++ {
-		if line := strings.TrimSpace(sc.Text()); line != "" {
+		text := sc.Text()
+		if n == 1 {
+			text = strings.TrimPrefix(text, "\ufeff") // UTF-8 byte order mark
+		}
+		if line := strings.TrimSpace(text); line != "" {
 			out = append(out, input{line, n})
 		}
 	}
