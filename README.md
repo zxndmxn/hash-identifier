@@ -1,9 +1,12 @@
 # hash-identifier
 
-By [zxndmxn](https://github.com/zxndmxn) · [kamas.dev](https://kamas.dev)
+**Paste a hash, get the suspects ranked, with the hashcat mode for each.**
 
-A command-line tool that takes a hash and ranks the algorithms that could have
-made it, with the hashcat mode and john format for each.
+<img src="docs/hero.svg" width="480" alt="Four hash algorithms in a lineup, NTLM picked out">
+
+It reads length, character set and prefix. No network calls, no telemetry.
+
+## Try it
 
 ```
 $ hash-identifier 31d6cfe0d16ae931b73c59d7e0c089c0
@@ -15,12 +18,11 @@ KNOWN  empty-password NTLM
   LM (full, two halves)   hashcat -m 3000   john --format=LM
 ```
 
-It works from length, character set and prefix, makes no network calls and
-sends no telemetry. Use it only on systems you own or are authorized to test.
+`▶` is the best guess. **known** is a published value, **likely** is a telltale prefix or layout, **possible** means only length and charset matched.
 
 ## Install
 
-Linux amd64, from the latest release:
+Linux amd64:
 
 ```
 base=https://github.com/zxndmxn/hash-identifier/releases/download/v0.3.1
@@ -32,28 +34,25 @@ install -Dm755 hash-identifier-v0.3.1-linux-amd64 ~/.local/bin/hash-identifier
 install -Dm644 hash-identifier.bash ~/.local/share/bash-completion/completions/hash-identifier
 ```
 
-Make sure `~/.local/bin` is on your `PATH`. The completion file needs the
-`bash-completion` package and loads in new shells.
+Or with Go 1.26.12+: `go install github.com/zxndmxn/hash-identifier@v0.3.1`
 
-With Go 1.26.12 or newer (Go 1.21 and later download it on demand unless
-`GOTOOLCHAIN=local` is set):
+## Use
 
 ```
-go install github.com/zxndmxn/hash-identifier@v0.3.1
+hash-identifier [flags] [hash ...]
+hash-identifier [flags] -f hashes.txt
+cat hashes.txt | hash-identifier [flags]
+hash-identifier --summary -f hashes.txt
 ```
 
-To rebuild the release binary and compare it byte for byte, build the tag from
-a clean clone:
+`--explain` says why, `--json` prints JSON, `--summary` counts a whole file.
 
-```
-git clone --branch v0.3.1 https://github.com/zxndmxn/hash-identifier
-cd hash-identifier
-GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-  go build -trimpath -ldflags "-s -w -X main.version=v0.3.1" -o hash-identifier-v0.3.1-linux-amd64 .
-sha256sum hash-identifier-v0.3.1-linux-amd64
-```
+## Good to know
 
-## Usage
+A plain hex string cannot be identified for certain. Order among same-length hashes is a judgment call, so if cracking finds nothing, try the next mode.
+
+<details>
+<summary><b>Flags, input rules and exit codes</b></summary>
 
 ```
 hash-identifier [flags] [hash ...]
@@ -86,6 +85,11 @@ unrecognised lines and always gives the total.
 
 Exit codes: `0` every input matched, `1` at least one input matched nothing,
 `2` usage error, I/O error or a skipped line.
+
+</details>
+
+<details>
+<summary><b>More examples and well-known values</b></summary>
 
 ### Examples
 
@@ -185,7 +189,10 @@ JSON fields: `rank`, `name`, `hashcat_mode`, `john_format` (left out when john
 has no raw format), `confidence`, `note` (left out when empty). An input that
 matches nothing has `"candidates": []`.
 
-## How guesses are ranked
+</details>
+
+<details>
+<summary><b>How guesses are ranked</b></summary>
 
 The levels below are the JSON `confidence` values. Text output shows the
 words `known`, `likely` and `possible` instead.
@@ -201,7 +208,10 @@ order is a judgment call, not a measurement. A plain hex string cannot be
 identified for certain from the string alone; treat `possible` as a starting
 point and try the next modes if cracking finds nothing.
 
-## Supported
+</details>
+
+<details>
+<summary><b>Supported algorithms</b></summary>
 
 | Algorithm | Evidence | hashcat -m | john --format |
 |-----------|----------|-----------:|---------------|
@@ -233,7 +243,10 @@ Two quirks: hashcat takes MySQL 4.1/5.x without the leading `*` (john wants
 it), and a full 32-hex LM hash has to be split into two 16-hex halves for
 hashcat. The tool prints a note for both.
 
-## Where the mode numbers come from
+</details>
+
+<details>
+<summary><b>Where the mode numbers come from</b></summary>
 
 - **hashcat modes**: `hashcat --help` and `hashcat -m N --example-hashes` on
   hashcat 6.2.6, the same list as the hashcat wiki example hashes page.
@@ -252,15 +265,30 @@ hashcat. The tool prints a note for both.
   example hashes, and the argon2 sample from `module_34000.c`). The full LM
   sample is the well-known empty-password hash.
 
-## Development
+</details>
+
+<details>
+<summary><b>Build and test</b></summary>
+
+Rebuild the release byte for byte:
+
+```
+git clone --branch v0.3.1 https://github.com/zxndmxn/hash-identifier
+cd hash-identifier
+GOTOOLCHAIN=go1.26.12 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -trimpath -ldflags "-s -w -X main.version=v0.3.1" -o hash-identifier-v0.3.1-linux-amd64 .
+sha256sum hash-identifier-v0.3.1-linux-amd64
+``````
 
 ```
 go test ./...
 scripts/verify-hashcat.sh   # needs hashcat installed; slow, one launch per sample
 ```
 
-## Rules
+</details>
 
-- Small, single-purpose, works end to end before it grows.
-- Tests for the core logic. No telemetry.
-- Use only on systems you own or are authorized to test.
+---
+
+Use it only on systems you own or are authorized to test.
+
+By [zxndmxn](https://github.com/zxndmxn) · [kamas.dev](https://kamas.dev) · [MIT](LICENSE)
